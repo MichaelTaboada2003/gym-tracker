@@ -1,0 +1,12 @@
+// Versión web (PWA) servida como archivos estáticos desde Cloudflare Workers.
+// Se publica con `npm run deploy:web`. El proxy de análisis es otro Worker: worker/.
+{
+  "name": "gym-tracker",
+  "account_id": "2982e354419a7f661f8e5df0eef57f7e",
+  "compatibility_date": "2026-12-08",
+  "assets": {
+    "directory": "./dist",
+    // Rutas como /settings no existen como archivo: se sirve index.html y el router decide.
+    "not_found_handling": "single-page-application"
+  }
+}

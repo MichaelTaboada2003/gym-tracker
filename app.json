@@ -26,7 +26,12 @@
     },
     "web": {
       "favicon": "./assets/favicon.png",
-      "bundler": "metro"
+      "bundler": "metro",
+      "output": "single",
+      "name": "Gym Tracker",
+      "shortName": "Gym Tracker",
+      "themeColor": "#0C0D0F",
+      "backgroundColor": "#0C0D0F"
     },
     "plugins": [
       "expo-router",
@@ -35,7 +40,9 @@
         "expo-build-properties",
         {
           "android": {
-            "buildArchs": ["arm64-v8a"]
+            "buildArchs": [
+              "arm64-v8a"
+            ]
           }
         }
       ]

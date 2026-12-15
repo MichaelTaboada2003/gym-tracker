@@ -1,6 +1,7 @@
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Platform, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS } from '../../constants/colors';
 import { FONTS } from '../../constants/typography';
 import { useWorkoutStore } from '../../store/workoutStore';
@@ -17,6 +18,13 @@ export default function TabLayout() {
     // A workout can be running while the user browses other tabs; the dot makes
     // that obvious instead of leaving the session silently in the background.
     const isWorkoutActive = useWorkoutStore((state) => state.isActive);
+    const insets = useSafeAreaInsets();
+
+    // Native keeps its tuned values. On web the bar has to clear the iPhone
+    // home indicator itself: the installed PWA draws edge to edge.
+    const bottomPadding = Platform.OS === 'ios' ? 28 : Platform.OS === 'web' ? 8 + insets.bottom : 8;
+    // Web text metrics need a little more room than Android or the labels clip.
+    const barHeight = Platform.OS === 'ios' ? 88 : Platform.OS === 'web' ? 64 + bottomPadding : 64;
 
     return (
         <Tabs
@@ -31,9 +39,9 @@ export default function TabLayout() {
                     backgroundColor: COLORS.background,
                     borderTopColor: COLORS.border,
                     borderTopWidth: StyleSheet.hairlineWidth,
-                    height: Platform.OS === 'ios' ? 88 : 64,
+                    height: barHeight,
                     paddingTop: 8,
-                    paddingBottom: Platform.OS === 'ios' ? 28 : 8,
+                    paddingBottom: bottomPadding,
                 },
                 tabBarLabelStyle: {
                     fontFamily: FONTS.medium,
