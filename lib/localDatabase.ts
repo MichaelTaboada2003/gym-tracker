@@ -392,7 +392,7 @@ export const seedDatabase = async (): Promise<void> => {
  * Ordered, idempotent-by-version migrations. Bump `SCHEMA_VERSION` and append a
  * step; everything below the stored version is skipped on later launches.
  */
-const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 3;
 
 const MIGRATIONS: Record<number, () => Promise<void>> = {
     /**
@@ -600,6 +600,72 @@ export const initializeDatabase = async (): Promise<void> => {
         throw error;
     }
 };
+
+// =============================================================================
+// Backups
+// =============================================================================
+
+/**
+ * Tables that make up a backup, keyed by the name they carry inside the JSON.
+ * The names match the export format that predates import, so those files load.
+ * Settings and the in-progress workout are left out on purpose: they describe
+ * this device's state, not the user's history.
+ */
+export const BACKUP_TABLES = {
+    exercises: STORAGE_KEYS.EXERCISES,
+    routines: STORAGE_KEYS.ROUTINES,
+    routineExercises: STORAGE_KEYS.ROUTINE_EXERCISES,
+    plans: STORAGE_KEYS.PLANS,
+    planRoutines: STORAGE_KEYS.PLAN_ROUTINES,
+    sessions: STORAGE_KEYS.WORKOUT_SESSIONS,
+    logs: STORAGE_KEYS.WORKOUT_LOGS,
+    weights: STORAGE_KEYS.BODY_WEIGHT,
+    analyses: STORAGE_KEYS.ANALYSES,
+} as const;
+
+export type BackupTableName = keyof typeof BACKUP_TABLES;
+export type BackupTables = Record<BackupTableName, unknown[]>;
+
+const BACKUP_TABLE_NAMES = Object.keys(BACKUP_TABLES) as BackupTableName[];
+
+/** Snapshot of every backed-up table. */
+export async function readBackupTables(): Promise<BackupTables> {
+    const rows = await Promise.all(BACKUP_TABLE_NAMES.map((name) => getAll<unknown>(BACKUP_TABLES[name])));
+    return Object.fromEntries(BACKUP_TABLE_NAMES.map((name, i) => [name, rows[i]])) as BackupTables;
+}
+
+async function writeBackupTables(tables: BackupTables): Promise<void> {
+    for (const name of BACKUP_TABLE_NAMES) {
+        await saveAll(BACKUP_TABLES[name], tables[name]);
+    }
+}
+
+/**
+ * Replaces every backed-up table with `tables`, then migrates them from
+ * `schemaVersion` (the version of the app that wrote the backup) to the
+ * current one. Pass 0 when unknown: every migration is safe to re-run.
+ *
+ * Storage can fail half-way (a full `localStorage` on web), and a restore
+ * that stops after three tables leaves sets pointing at sessions that no
+ * longer exist. So the current data is snapshotted first and written back if
+ * any table fails.
+ */
+export async function replaceAllData(tables: BackupTables, schemaVersion: number): Promise<void> {
+    const previous = await readBackupTables();
+    const previousVersion = await AsyncStorage.getItem(SCHEMA_VERSION_KEY);
+
+    try {
+        await writeBackupTables(tables);
+        await AsyncStorage.setItem(SCHEMA_VERSION_KEY, String(Math.min(schemaVersion, SCHEMA_VERSION)));
+    } catch (error) {
+        console.error('[db] restore failed, rolling back:', error);
+        await writeBackupTables(previous);
+        if (previousVersion != null) await AsyncStorage.setItem(SCHEMA_VERSION_KEY, previousVersion);
+        throw error;
+    }
+
+    await runMigrations();
+}
 
 /** Wipes every table. Used by the danger zone in Settings. */
 export const clearAllData = async (): Promise<void> => {

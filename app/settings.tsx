@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Share } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
@@ -12,6 +12,8 @@ import { useWorkoutStore } from '../store/workoutStore';
 import { useRefreshOnFocus } from '../hooks/useRefreshOnFocus';
 import { formatVolume } from '../lib/utils';
 import { showAlert, showConfirm } from '../lib/dialog';
+import { Backup, backupFileName, createBackupJson, parseBackup, restoreBackup, summariseBackup } from '../lib/backup';
+import { pickBackupFile, saveBackupFile } from '../lib/backupFile';
 
 interface Counts {
     exercises: number;
@@ -55,50 +57,76 @@ export default function SettingsScreen() {
     }, [load]);
 
     /**
-     * Everything lives on this device only, so an export is the sole backup
-     * path. Shared as JSON the user can save wherever they like.
+     * Everything lives on this device only, so a JSON file is the sole way to
+     * back it up or move it to another phone. Saved through the share sheet,
+     * which offers "Guardar en Archivos", Drive, WhatsApp…
      */
     const exportData = async () => {
         try {
             setBusy(true);
-            const [exercises, routines, routineExercises, plans, planRoutines, sessions, logs, weights] =
-                await Promise.all([
-                    storage.exercises.getAll(),
-                    storage.routines.getAll(),
-                    storage.routineExercises.getAll(),
-                    storage.plans.getAll(),
-                    storage.planRoutines.getAll(),
-                    storage.workoutSessions.getAll(),
-                    storage.workoutLogs.getAll(),
-                    storage.bodyWeight.getAll(),
-                ]);
-
-            const payload = JSON.stringify(
-                {
-                    exportedAt: new Date().toISOString(),
-                    app: 'gym-tracker',
-                    data: {
-                        exercises,
-                        routines,
-                        routineExercises,
-                        plans,
-                        planRoutines,
-                        sessions,
-                        logs,
-                        weights,
-                    },
-                },
-                null,
-                2
-            );
-
-            await Share.share({ message: payload, title: 'Copia de seguridad — Gym Tracker' });
+            const json = await createBackupJson();
+            const outcome = await saveBackupFile(backupFileName(), json);
+            if (outcome === 'downloaded') {
+                showAlert('Copia descargada', 'Busca el archivo en tu carpeta de descargas.');
+            }
         } catch (error) {
             console.error('[settings] export failed:', error);
             showAlert('Error', 'No se pudo generar la copia de seguridad.');
         } finally {
             setBusy(false);
         }
+    };
+
+    const importData = async () => {
+        let backup: Backup;
+        try {
+            // First thing in the handler: on web the file picker only opens
+            // inside the tap that triggered it.
+            const text = await pickBackupFile();
+            if (text == null) return;
+            backup = parseBackup(text);
+        } catch (error) {
+            console.error('[settings] import failed:', error);
+            showAlert(
+                'No se pudo importar',
+                error instanceof Error ? error.message : 'No se pudo leer el archivo.'
+            );
+            return;
+        }
+
+        const summary = summariseBackup(backup);
+        const date = summary.exportedAt
+            ? new Date(summary.exportedAt).toLocaleDateString('es-ES', {
+                  day: 'numeric',
+                  month: 'long',
+                  year: 'numeric',
+              })
+            : null;
+
+        showConfirm({
+            title: 'Importar copia',
+            message:
+                `${date ? `Copia del ${date}: ` : ''}${summary.sessions} entrenamientos, ` +
+                `${summary.routines} rutinas, ${summary.exercises} ejercicios y ` +
+                `${summary.weights} registros de peso.\n\n` +
+                'Reemplazará todos los datos que tienes ahora en este dispositivo.',
+            confirmLabel: 'Importar',
+            onConfirm: async () => {
+                setBusy(true);
+                try {
+                    // A live session would re-save rows that the backup may not contain.
+                    useWorkoutStore.getState().endWorkout();
+                    await restoreBackup(backup);
+                    await load();
+                    showAlert('Listo', 'Tus datos se restauraron desde la copia.');
+                } catch (error) {
+                    console.error('[settings] restore failed:', error);
+                    showAlert('Error', 'No se pudo importar la copia. Tus datos no se modificaron.');
+                } finally {
+                    setBusy(false);
+                }
+            },
+        });
     };
 
     const restoreCatalogue = () => {
@@ -165,9 +193,16 @@ export default function SettingsScreen() {
                 <View style={styles.card}>
                     <ActionRow
                         icon="share-outline"
-                        title="Exportar datos"
-                        subtitle="Comparte un JSON con todo tu historial"
+                        title="Exportar copia"
+                        subtitle="Guarda un archivo JSON con todo tu historial"
                         onPress={exportData}
+                        disabled={busy}
+                    />
+                    <ActionRow
+                        icon="download-outline"
+                        title="Importar copia"
+                        subtitle="Recupera tus datos desde un archivo JSON"
+                        onPress={importData}
                         disabled={busy}
                     />
                     <ActionRow
