@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SPACING, BORDER_RADIUS, FONT_SIZES } from '../../constants/colors';
 import { FONTS } from '../../constants/typography';
 import { Button } from '../ui/Button';
-import { checkHealth, getEndpoint, isConfigured } from '../../lib/ai/client';
+import { checkHealth, isConfigured } from '../../lib/ai/client';
 
 type Health = 'unknown' | 'checking' | 'ok' | 'down';
 
@@ -18,7 +18,6 @@ type Health = 'unknown' | 'checking' | 'ok' | 'down';
 export function AiSettings() {
     const [health, setHealth] = useState<Health>('unknown');
     const configured = isConfigured();
-    const endpoint = getEndpoint();
 
     const test = useCallback(async () => {
         setHealth('checking');
@@ -66,12 +65,6 @@ export function AiSettings() {
                 />
             </View>
 
-            <Text style={styles.help}>
-                Tu clave no está en la app: las peticiones pasan por tu propio servidor.
-            </Text>
-            <Text style={styles.endpoint} numberOfLines={1}>
-                {endpoint}
-            </Text>
         </View>
     );
 }
@@ -112,10 +105,5 @@ const styles = StyleSheet.create({
         fontFamily: 'monospace',
         fontSize: 11,
         color: COLORS.textSecondary,
-    },
-    endpoint: {
-        fontFamily: 'monospace',
-        fontSize: 10,
-        color: COLORS.textMuted,
     },
 });
